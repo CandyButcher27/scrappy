@@ -4,6 +4,7 @@ import sys
 from importlib.metadata import version
 
 from . import agent
+from .setup import load_env
 
 
 def main() -> None:
@@ -40,6 +41,7 @@ def main() -> None:
         from .mcp_server import main as serve
 
         return serve()
+    load_env(local=True)
     if args.command == "setup":
         from .setup import run_check, run_setup
 

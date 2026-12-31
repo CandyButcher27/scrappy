@@ -59,6 +59,21 @@ def read_env(path: Path) -> dict[str, str]:
     return values
 
 
+_from_home: set[str] = set()
+
+
+def load_env(*, local: bool = False) -> None:
+    if local:
+        allowed = {name for name, *_ in KEYS} | {"BRIGHT_DATA_ZONE", "GITHUB_TOKEN"}
+        for name, value in read_env(Path(".env")).items():
+            if name in allowed and (name in _from_home or name not in os.environ):
+                os.environ[name] = value
+    for name, value in read_env(ENV_FILE).items():
+        if name not in os.environ:
+            os.environ[name] = value
+            _from_home.add(name)
+
+
 def write_env(path: Path, updates: dict[str, str]) -> None:
     lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
     remaining = dict(updates)

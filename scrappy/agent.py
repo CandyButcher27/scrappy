@@ -9,7 +9,10 @@ from .net import request
 from .pages import brightdata, firecrawl, scrapling_browser, scrapling_http
 from .platforms import SEARCHABLE, fetch_platform, normalize, platform_for, social_search
 from .search import ENGINES
+from .setup import load_env
 from .sources import FREE
+
+load_env()
 
 SEARCH_ON = [*FREE, *SEARCHABLE]
 
