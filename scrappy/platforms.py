@@ -1,7 +1,8 @@
 import re
+from urllib.parse import urlsplit
 
 from .check import Result
-from .net import key, request, request_json
+from .net import key, request, request_json, with_scheme
 
 MAX_USD_PER_RUN = 0.5
 
@@ -42,20 +43,19 @@ def _linkedin_url(url: str, n: int):
     return "curious_coder~linkedin-jobs-scraper", {"urls": [url], "limitPerSource": n, "scrapeCompany": False}
 
 
-PREFIX = r"(?:^|//|\.)"
 SOCIAL = {
     "reddit": {
-        "pattern": PREFIX + r"(?:reddit\.com|redd\.it)/",
+        "domains": ("reddit.com", "redd.it"),
         "url": _reddit_url,
         "search": lambda q, n: ("harshmaur~reddit-scraper", {"searchTerms": [q], "searchPosts": True, "searchSort": "relevance", "maxPostsCount": n}),
     },
     "x": {
-        "pattern": PREFIX + r"(?:x|twitter)\.com/",
+        "domains": ("x.com", "twitter.com"),
         "url": lambda u, n: ("apidojo~tweet-scraper", {"startUrls": [u], "maxItems": n}),
         "search": lambda q, n: ("apidojo~tweet-scraper", {"searchTerms": [q], "maxItems": n, "sort": "Latest"}),
     },
     "instagram": {
-        "pattern": PREFIX + r"instagram\.com/",
+        "domains": ("instagram.com",),
         "url": lambda u, n: ("apify~instagram-scraper", {"directUrls": [u], "resultsType": "posts", "resultsLimit": n}),
         "search": lambda q, n: (
             "apify~instagram-scraper",
@@ -63,23 +63,22 @@ SOCIAL = {
         ),
     },
     "tiktok": {
-        "pattern": PREFIX + r"tiktok\.com/",
+        "domains": ("tiktok.com",),
         "url": _tiktok_url,
         "search": lambda q, n: ("clockworks~tiktok-scraper", {"searchQueries": [q], "resultsPerPage": n}),
     },
     "facebook": {
-        "pattern": PREFIX + r"facebook\.com/",
+        "domains": ("facebook.com",),
         "url": lambda u, n: ("apify~facebook-posts-scraper", {"startUrls": [{"url": u}], "resultsLimit": n}),
         "search": None,
     },
     "linkedin": {
-        "pattern": PREFIX + r"linkedin\.com/",
+        "domains": ("linkedin.com",),
         "url": _linkedin_url,
         "search": lambda q, n: ("harvestapi~linkedin-post-search", {"searchQueries": [q], "maxPosts": n}),
     },
 }
 SEARCHABLE = [name for name, p in SOCIAL.items() if p["search"]]
-YOUTUBE = re.compile(r"youtube\.com/(?:watch|shorts/)|youtu\.be/")
 
 BODY_KEYS = ("fullText", "text", "caption", "body", "descriptionText", "description", "content")
 URL_KEYS = ("url", "postUrl", "webVideoUrl", "twitterUrl", "link", "jobUrl")
@@ -161,9 +160,15 @@ def vtt_to_text(vtt: str) -> str:
 
 
 def platform_for(url: str) -> str | None:
-    if YOUTUBE.search(url):
+    parts = urlsplit(with_scheme(url))
+    host = (parts.hostname or "").rstrip(".")
+
+    def matches(domain):
+        return host == domain or host.endswith("." + domain)
+
+    if matches("youtu.be") or (matches("youtube.com") and parts.path.startswith(("/watch", "/shorts/"))):
         return "youtube"
-    return next((name for name, p in SOCIAL.items() if re.search(p["pattern"], url)), None)
+    return next((name for name, p in SOCIAL.items() if any(map(matches, p["domains"]))), None)
 
 
 def fetch_platform(platform: str, url: str, limit: int = 20) -> Result:
