@@ -4,6 +4,7 @@ import sys
 from importlib.metadata import version
 
 from . import agent
+from .setup import load_env
 
 
 def main() -> None:
@@ -34,22 +35,25 @@ def main() -> None:
     st = sub.add_parser("setup", help="enter API keys and download the stealth browser")
     st.add_argument("--check", action="store_true", help="only test the keys already configured")
     st.add_argument("--no-browser", action="store_true", help="skip the browser download")
+    for command in (f, c):
+        command.add_argument("--no-paid", action="store_true", help="disable Firecrawl, Bright Data and Apify")
     args = parser.parse_args()
 
     if args.command == "mcp":
         from .mcp_server import main as serve
 
         return serve()
+    load_env(local=True)
     if args.command == "setup":
         from .setup import run_check, run_setup
 
         return run_check() if args.check else run_setup(browser=not args.no_browser)
 
     if args.command == "fetch":
-        out = agent.run_fetch(args.url, args.expect, args.via, args.limit)
+        out = agent.run_fetch(args.url, args.expect, args.via, args.limit, allow_paid=not args.no_paid)
     elif args.command == "search":
         out = agent.run_search(args.query, args.n, args.on)
     else:
-        out = agent.run_crawl(args.url, args.limit, args.depth, args.expect, args.delay)
+        out = agent.run_crawl(args.url, args.limit, args.depth, args.expect, args.delay, allow_paid=not args.no_paid)
     print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
     sys.exit(0 if out["ok"] else 1)

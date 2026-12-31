@@ -97,8 +97,9 @@ uvx --from git+https://github.com/CandyButcher27/scrappy scrappy setup --check
 
 ## API keys
 
-Each key enables one source; a missing key only removes that source from the chain. scrappy
-reads, in order: environment variables, `./.env`, then `~/.scrappy/.env` (written by `setup`).
+Real environment variables take precedence. MCP reads only `~/.scrappy/.env` after that.
+Other CLI commands check `./.env` before `~/.scrappy/.env` and accept only the six keys below,
+`BRIGHT_DATA_ZONE` and `GITHUB_TOKEN` from the working directory.
 
 | Variable | Source | Used for | Get it at |
 |---|---|---|---|
@@ -141,6 +142,11 @@ Cursor, Claude Desktop and other clients (`mcpServers` in their config file):
 }
 ```
 
+Fetch and crawl accept public HTTP(S) URLs only. Missing schemes default to HTTPS.
+Unresolved hosts and hosts with any non-global address are refused. Set `allow_paid=false`
+(default true) or use `--no-paid` on the CLI to disable Firecrawl, Bright Data and Apify
+for fetch and crawl. YouTube via yt-dlp remains available.
+
 Keys can go in the `env` block or in `~/.scrappy/.env`.
 
 Tools:
@@ -154,9 +160,9 @@ Tools:
 ## Use from the command line
 
 ```
-scrappy fetch <url> [--expect TEXT] [--via METHOD] [--limit N]
+scrappy fetch <url> [--expect TEXT] [--via METHOD] [--limit N] [--no-paid]
 scrappy search "<query>" [-n 5] [--on SOURCE]
-scrappy crawl <url> [--limit 20] [--depth 2] [--delay 1]
+scrappy crawl <url> [--limit 20] [--depth 2] [--delay 1] [--no-paid]
 scrappy mcp
 scrappy setup
 scrappy --version

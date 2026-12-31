@@ -4,7 +4,7 @@ from urllib.parse import urljoin
 from markdownify import markdownify
 
 from .check import Result
-from .net import key, request, request_json
+from .net import key, public_url, request, request_json
 
 
 def _links(base: str, hrefs) -> list[str]:
@@ -17,16 +17,70 @@ def _from_scrapling(url: str, method: str, page) -> Result:
     return Result(url, method, title, page.markdown(), page.status, links=links)
 
 
+class GuardError(ValueError):
+    pass
+
+
+def _check_hops(urls) -> None:
+    try:
+        for target in set(urls):
+            public_url(target)
+    except (ValueError, OSError) as e:
+        raise GuardError(str(e)) from e
+
+
 def scrapling_http(url: str) -> Result:
     from scrapling.fetchers import Fetcher
 
-    return _from_scrapling(url, "scrapling_http", Fetcher.get(url, impersonate="chrome"))
+    page = Fetcher.get(url, impersonate="chrome", follow_redirects="safe")
+    # curl's "safe" mode misses IPv4-mapped IPv6 and shared address space.
+    _check_hops([hop.url for hop in page.history] + [page.url])
+    return _from_scrapling(url, "scrapling_http", page)
 
 
 def scrapling_browser(url: str) -> Result:
     from scrapling.fetchers import StealthyFetcher
 
-    return _from_scrapling(url, "scrapling_browser", StealthyFetcher.fetch(url, headless=True, network_idle=True))
+    installed = None
+    documents = []
+
+    def guard(route):
+        target = route.request.url
+        if not target.startswith(("blob:", "data:")):
+            try:
+                public_url(target)
+            except (ValueError, OSError):
+                return route.abort()
+        return route.continue_()
+
+    def setup(page):
+        nonlocal installed
+        installed = False
+
+        def record(request):
+            if request.resource_type == "document" and request.frame == page.main_frame:
+                documents.append(request.url)
+
+        try:
+            page.route("**/*", guard)
+            page.on("request", record)
+            installed = True
+        except Exception:
+            page.close()
+            raise
+
+    try:
+        page = StealthyFetcher.fetch(
+            url, headless=True, network_idle=True, page_setup=setup, additional_args={"service_workers": "block"}
+        )
+    except Exception as e:
+        if installed is False:
+            raise GuardError("browser URL guard was not installed") from e
+        raise
+    if not installed:
+        raise GuardError("browser URL guard was not installed")
+    _check_hops(documents + [hop.url for hop in page.history] + [page.url])
+    return _from_scrapling(url, "scrapling_browser", page)
 
 
 def firecrawl(url: str) -> Result:
